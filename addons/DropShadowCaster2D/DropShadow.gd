@@ -191,22 +191,23 @@ func _create_points() -> void:
 	rayparams.hit_from_inside = false
 	var from : Vector2
 	var to : Vector2
-	var result : Dictionary
 	var last_height_difference :float= 0.0
 	var point := Vector2()
 	var signscale : Vector2 = scale.sign()
 	var height_difference : float
 	var last_point : Vector2
-	for x in resolution:
-		var x_position := (shadow_size.x)/float(resolution - 1)*x-(shadow_size.x)/2.0
+	var result : PhysicsIntersectRayResult2D = PhysicsIntersectRayResult2D.new()
 	
+	for x in range(0,resolution,signscale.x):
+		var x_position := (shadow_size.x)/float(resolution - 1)*x-(shadow_size.x)/2.0
 		from = Vector2(x_position + global_position.x,global_position.y)
 		to = global_position + Vector2(x_position,max_distance)
 
 		points_param.position = from
 		
-		var res = state.intersect_point(points_param)
-		if !res.is_empty():
+		var res := PhysicsIntersectPointResult2D.new()
+		var pointinside = state.intersect_point_into(points_param,res)
+		if pointinside:
 			if x_position < 0:
 				_points.clear()
 			else:
@@ -214,10 +215,11 @@ func _create_points() -> void:
 		rayparams.from = from
 		rayparams.to = to
 		
-		result = state.intersect_ray(rayparams)
+		var collided := state.intersect_ray_into(rayparams,result)
+		
 		var x_pos_abs : float = absf(x_position)
 		var height : float
-		if !result.is_empty():
+		if collided:
 			height = result.position.y - global_position.y
 		else:
 			height = max_distance - global_position.y
@@ -225,14 +227,14 @@ func _create_points() -> void:
 		var distance_from_mask = (shadow_max_distance-height)/shadow_max_distance*(shadow_size.x)-x_pos_abs
 		
 		if distance_from_mask >= (x_pos_abs-shadow_size.x*2/resolution):
-			if !result.is_empty():
+			if collided:
 				if _points.is_empty() or distance_from_mask < (x_pos_abs):
 					if true:
-						point = (result.position - global_position)*signscale
+						point = (result.position - global_position)
 				else:
-					point = (result.position - global_position)*signscale
+					point = (result.position - global_position)
 			else:
-				point = Vector2(x_position,max_distance)*signscale
+				point = Vector2(x_position,max_distance)
 			
 			if points_simplification:
 				if _points.size() < 1:
@@ -253,6 +255,7 @@ func _create_points() -> void:
 				_points.append(point)
 		if x >= resolution-1 and candidate != null:
 			_points.append(candidate)
+		
 	if _points.size() > 1:
 		var sides = [_points[0],_points[-1]]
 		for i in range(-1,1):
@@ -263,7 +266,7 @@ func _create_points() -> void:
 			var point_before = _points[i+2*sign(i)+1]
 			var f = clampf(absf(distance_from_mask)/absf(p.x-point_before.x),0.,1.)
 			if distance_from_mask <= 0:
-				sides[i] = _mix(point_before,p*signscale,f)
+				sides[i] = _mix(point_before,p,f)
 		for i in range(-1,1):
 			_points[i] = sides[i]
 	points_created.emit()
@@ -291,7 +294,7 @@ func _resolve_remaining_points(shadow_polygon : ShadowPolygon, polygons : Array[
 	if !shadow_polygon.remaining_points.is_empty():
 		var new_shadow_polygon = ShadowPolygon.new(global_position)
 		new_shadow_polygon.size_x = shadow_polygon.size_x
-		#new_shadow_polygon.StartIndex = shadow_polygon.EndIndex + shadow_polygon.StartIndex
+		new_shadow_polygon.StartIndex = shadow_polygon.EndIndex + shadow_polygon.StartIndex
 		new_shadow_polygon.shadow_max_distance = shadow_max_distance
 		new_shadow_polygon.create_polygon(shadow_polygon.remaining_points,shadow_size.y/2, shadow_offset,shadow_rotation)
 		
@@ -299,7 +302,7 @@ func _resolve_remaining_points(shadow_polygon : ShadowPolygon, polygons : Array[
 		uvs.append(new_shadow_polygon.uv.duplicate())
 		
 		while !new_shadow_polygon.remaining_points.is_empty():
-			#new_shadow_polygon.StartIndex = new_shadow_polygon.EndIndex + new_shadow_polygon.StartIndex
+			new_shadow_polygon.StartIndex = new_shadow_polygon.EndIndex + new_shadow_polygon.StartIndex
 			new_shadow_polygon.shadow_max_distance = shadow_max_distance
 			new_shadow_polygon.create_polygon(new_shadow_polygon.remaining_points.duplicate(),shadow_size.y/2, shadow_offset,shadow_rotation)
 			

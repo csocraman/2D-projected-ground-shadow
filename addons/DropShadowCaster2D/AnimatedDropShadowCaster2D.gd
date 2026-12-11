@@ -93,7 +93,7 @@ func _draw() -> void:
 
 	_resolve_remaining_points(polygon_shadow,_polygons,_uvs)
 	
-	if ! _check_is_on_screen(_polygons):
+	if !_check_is_on_screen(_polygons):
 		return
 	
 	for polygon_index in _polygons.size():
